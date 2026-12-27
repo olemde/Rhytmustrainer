@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rhythmustrainer</title>
+<style>
+:root{color-scheme:light;--bg:#eef3f6;--card:#ffffff;--text:#111111;--muted:#5f6b72;--line:#c8d2d8;--soft:#f4f7f8;--green:#009ee3;--green-soft:#afd3e8;--green-line:#009ee3;--blue:#009ee3;--orange:#e5007d;--red:#d50c2f}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:var(--text);padding:16px}.trainer{width:min(1100px,100%);background:var(--card);padding:32px;border-radius:22px;box-shadow:0 12px 35px rgba(0,0,0,.12)}h1{text-align:center;margin:0 0 8px;font-size:clamp(30px,5vw,44px)}.subtitle{text-align:center;color:var(--muted);margin-bottom:24px}.chooser{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}.chooser-label{font-weight:700;margin-right:4px}.choice,.control{border:2px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);font-weight:700;cursor:pointer}.choice{padding:10px 24px;font-size:18px}.choice:hover,.control:hover{filter:brightness(.96)}.choice.active[data-group="division"]{background:var(--green);border-color:var(--green);color:#fff}.choice.active[data-group="feel"]{background:var(--blue);border-color:var(--blue);color:#fff}.beats{display:grid;gap:6px;margin-top:26px}.beat{min-width:0;height:92px;border:2px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);font-size:clamp(16px,2.5vw,26px);font-weight:800;cursor:pointer;position:relative;user-select:none}.beat.selected{background:var(--green-soft);border-color:var(--green-line);color:#003b55}.beat.selected::after{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:var(--green);bottom:9px;left:50%;transform:translateX(-50%)}.beat.current{outline:4px solid var(--orange);outline-offset:-3px}.beat.quarter-start{border-left-width:4px;border-left-color:#77818b}.legend{text-align:center;color:var(--muted);margin:16px 0 26px}.tempo{display:grid;grid-template-columns:90px 1fr 110px;gap:15px;align-items:center;font-size:19px;font-weight:700}.tempo input{width:100%;accent-color:var(--green)}#bpmDisplay{text-align:right}.controls{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:12px;margin-top:26px}.control{padding:14px;font-size:17px}.primary{background:var(--green);border-color:var(--green);color:#fff}.primary.running{background:var(--red);border-color:var(--red)}.randomSettings{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.randomSettings label{font-weight:700;font-size:14px}.randomSettings input{width:100%;accent-color:#e5007d}.randomSettings output{display:block;margin-top:4px;color:var(--muted);font-size:13px}.info{text-align:center;color:var(--muted);margin-top:20px;font-size:14px}@media(max-width:700px){.randomSettings{grid-template-columns:1fr}.trainer{padding:20px 10px}.choice{padding:9px 16px}.beat{height:68px}.tempo{grid-template-columns:60px 1fr 80px;font-size:15px}.controls{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<main class="trainer">
+<h1>Rhythmustrainer</h1>
+<div class="subtitle">Notenwert und Spielgefühl wählen, anschließend die gewünschten Schläge markieren.</div>
+<div class="chooser"><span class="chooser-label">Notenwert:</span><button class="choice" data-group="division" data-value="1">1/4</button><button class="choice active" data-group="division" data-value="2">1/8</button><button class="choice" data-group="division" data-value="4">1/16</button></div>
+<div class="chooser"><span class="chooser-label">Spielgefühl:</span><button class="choice active" data-group="feel" data-value="binary">Binär</button><button class="choice" data-group="feel" data-value="shuffle">Shuffle</button></div>
+<div id="beats" class="beats" aria-label="Schlagpositionen"></div>
+<div class="legend">Grün = markierter Schlag · Orange = aktuelle Position</div>
+<div class="tempo"><label for="bpm">Tempo</label><input id="bpm" type="range" min="40" max="220" value="100" step="1"><output id="bpmDisplay" for="bpm">100 BPM</output></div>
+<div class="controls"><button id="startStop" class="control primary">▶ Start</button><button id="randomMute" class="control">🎲 Random: Aus</button><button id="selectAll" class="control">Alle markieren</button><button id="clearAll" class="control">Alle abwählen</button></div><div class="randomSettings"><label>Random-Wahrscheinlichkeit<input id="randomChance" type="range" min="5" max="100" value="35" step="5"><output id="randomChanceOut">35 %</output></label><label>Stille-Dauer<input id="muteDuration" type="range" min="1" max="10" value="4" step="0.5"><output id="muteDurationOut">1–4 s</output></label><label>Prüfintervall<input id="randomInterval" type="range" min="1" max="12" value="4" step="0.5"><output id="randomIntervalOut">alle 4 s</output></label></div>
+<div id="info" class="info" aria-live="polite"></div>
+</main>
+<script>
+(()=>{
+const beatsEl=document.getElementById('beats'),bpm=document.getElementById('bpm'),bpmDisplay=document.getElementById('bpmDisplay'),startStop=document.getElementById('startStop'),info=document.getElementById('info');
+let division=2,feel='binary',audio=null,running=false,current=0,timeout=null,randomMode=false,muted=false,nextMuteAt=0,muteUntil=0;
+const labels={1:['1','2','3','4'],2:['1','+','2','+','3','+','4','+'],4:['1','e','+','a','2','e','+','a','3','e','+','a','4','e','+','a']};
+function buttons(){return [...beatsEl.querySelectorAll('.beat')]}
+function build(){beatsEl.innerHTML='';beatsEl.style.gridTemplateColumns=`repeat(${labels[division].length},1fr)`;labels[division].forEach((label,i)=>{const b=document.createElement('button');b.type='button';b.className='beat';b.textContent=label;b.setAttribute('aria-pressed',i%division===0?'true':'false');if(i%division===0)b.classList.add('selected','quarter-start');b.addEventListener('click',()=>{b.classList.toggle('selected');b.setAttribute('aria-pressed',b.classList.contains('selected'))});beatsEl.appendChild(b)});current=0;updateInfo()}
+function updateInfo(){const name=division===1?'Viertelnoten':division===2?'Achtelnoten':'Sechzehntelnoten';const mode=feel==='binary'?'gleichmäßig binär':'im Shuffle-Verhältnis 2:1';info.textContent=`${name}: ${labels[division].length} Positionen pro 4/4-Takt, ${mode}.`}
+function tone(freq,vol,duration,type='sine'){const now=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);g.gain.setValueAtTime(vol,now);g.gain.exponentialRampToValueAtTime(.001,now+duration);o.connect(g).connect(audio.destination);o.start(now);o.stop(now+duration+.01)}
+function click(strong){if(!muted)tone(strong?1200:760,strong?.14:.055,.035)}
+function hit(){if(muted)return;const now=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.setValueAtTime(190,now);o.frequency.exponentialRampToValueAtTime(85,now+.09);g.gain.setValueAtTime(.38,now);g.gain.exponentialRampToValueAtTime(.001,now+.12);o.connect(g).connect(audio.destination);o.start(now);o.stop(now+.13)}
+function duration(i){const quarter=60000/Number(bpm.value);if(feel==='binary'||division===1)return quarter/division;if(division===2)return i%2===0?quarter*2/3:quarter/3;const p=i%4;return (p===0||p===2)?quarter/3:quarter/6}
+function updateRandomMute(){if(!randomMode){muted=false;return}const now=performance.now();if(muted){if(now>=muteUntil){muted=false;nextMuteAt=now+Number(document.getElementById('randomInterval').value)*1000}return}if(now>=nextMuteAt){const chance=Number(document.getElementById('randomChance').value)/100;if(Math.random()<chance){const max=Number(document.getElementById('muteDuration').value);const min=Math.min(1,max);muted=true;muteUntil=now+(min+Math.random()*(max-min))*1000}nextMuteAt=now+Number(document.getElementById('randomInterval').value)*1000}}
+function play(){updateRandomMute();const bs=buttons();bs.forEach(b=>b.classList.remove('current'));const b=bs[current];if(!b)return;b.classList.add('current');click(current===0);if(b.classList.contains('selected'))hit()}
+function schedule(){if(!running)return;play();const wait=duration(current),count=buttons().length;current=(current+1)%count;timeout=setTimeout(schedule,wait)}
+function stopScheduler(){if(timeout)clearTimeout(timeout);timeout=null}
+async function toggle(){if(!running){audio??=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')await audio.resume();running=true;current=0;startStop.textContent='■ Stopp';startStop.classList.add('running');schedule()}else{running=false;stopScheduler();buttons().forEach(b=>b.classList.remove('current'));startStop.textContent='▶ Start';startStop.classList.remove('running')}}
+function restart(){if(running){stopScheduler();current=0;schedule()}}
+document.querySelectorAll('.choice').forEach(btn=>btn.addEventListener('click',()=>{const group=btn.dataset.group;document.querySelectorAll(`.choice[data-group="${group}"]`).forEach(x=>x.classList.remove('active'));btn.classList.add('active');if(group==='division'){division=Number(btn.dataset.value);build()}else{feel=btn.dataset.value;updateInfo()}restart()}));
+bpm.addEventListener('input',()=>{bpmDisplay.textContent=`${bpm.value} BPM`;restart()});
+const chance=document.getElementById('randomChance'),muteDuration=document.getElementById('muteDuration'),randomInterval=document.getElementById('randomInterval');
+chance.addEventListener('input',()=>document.getElementById('randomChanceOut').textContent=chance.value+' %');
+muteDuration.addEventListener('input',()=>document.getElementById('muteDurationOut').textContent='1–'+muteDuration.value+' s');
+randomInterval.addEventListener('input',()=>{document.getElementById('randomIntervalOut').textContent='alle '+randomInterval.value+' s';if(randomMode&&!muted)nextMuteAt=performance.now()+Number(randomInterval.value)*1000});
+startStop.addEventListener('click',toggle);
+const randomMute=document.getElementById('randomMute');
+randomMute.addEventListener('click',()=>{randomMode=!randomMode;muted=false;if(randomMode){nextMuteAt=performance.now()+Number(document.getElementById('randomInterval').value)*1000;randomMute.textContent='🎲 Random: Ein';randomMute.style.background='#e5007d';randomMute.style.borderColor='#e5007d';randomMute.style.color='#fff'}else{randomMute.textContent='🎲 Random: Aus';randomMute.removeAttribute('style')}});
+document.getElementById('selectAll').addEventListener('click',()=>buttons().forEach(b=>{b.classList.add('selected');b.setAttribute('aria-pressed','true')}));
+document.getElementById('clearAll').addEventListener('click',()=>buttons().forEach(b=>{b.classList.remove('selected');b.setAttribute('aria-pressed','false')}));
+build();
+})();
+</script>
+</body>
+</html>
